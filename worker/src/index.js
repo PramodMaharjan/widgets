@@ -19,7 +19,6 @@
 const SHOPIFY_API = "2026-10";
 const MAX_QTY = 99;
 const SITE_CACHE_MS = 5 * 60_000; // Admin changes to a site show within 5 minutes
-const DUE_ON_RECEIPT = "gid://shopify/PaymentTermsTemplate/1"; // payment terms of a site without a company
 
 // ---- Shopify queries ------------------------------------------------------------------
 const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!, $country: CountryCode!) {
@@ -40,7 +39,6 @@ const SITE = `query ($handle: String!) {
     capabilities { publishable { status } }
     origins: field(key: "allowed_origins") { jsonValue }
     collection: field(key: "collection") { reference { ... on Collection { handle } } }
-    country: field(key: "country") { value }
     events: field(key: "events") { references(first: 50) { nodes { ... on Metaobject {
       keyword: field(key: "keyword") { value }
       collection: field(key: "collection") { reference { ... on Collection { handle } } }
@@ -134,9 +132,10 @@ function reply(data, status, origin = "*") {
 
 // ---- Sites: "Widget site" metaobject entries in Shopify -------------------------------
 // Entry handle = site key. Fields: name, allowed_origins, collection, events (Widget event:
-// keyword + collection), company, commission_percent, country. Draft entries are switched off.
+// keyword + collection), company, commission_percent. Draft entries are switched off.
 // From the company: its location (the only one, or the one whose External ID is the site key),
-// its main contact (orders are placed under it) and the location's payment terms.
+// its main contact (orders are placed under it), the location's payment terms, and the
+// location's country (whose retail prices guests see).
 const sites = new Map(); // site key → { site, expiresAt }; null site = unknown key
 
 async function getSite(key, env) {
@@ -160,22 +159,22 @@ async function loadSite(key, env) {
     .map((e) => ({ keyword: e.keyword.value, collection: e.collection.reference.handle }))
     .sort((a, b) => b.keyword.length - a.keyword.length); // sunset-dinner before dinner
 
-  let company = null;
-  let paymentTerms = DUE_ON_RECEIPT;
-  let country = m.country?.value;
-  const c = m.company?.reference;
-  if (c) {
-    const locations = c.locations.nodes;
-    const location = locations.length === 1 ? locations[0] : locations.find((l) => l.externalId === key);
-    if (!location) fail(`company "${c.name}" has ${locations.length} locations and none has External ID "${key}"`);
-    if (!c.mainContact) fail(`company "${c.name}" has no main contact`);
-    company = { companyId: c.id, locationId: location.id, contactId: c.mainContact.id };
-    paymentTerms = location.buyerExperienceConfiguration?.paymentTermsTemplate?.id || null;
-    country ||= location.shippingAddress?.countryCode || location.billingAddress?.countryCode;
-  }
-  if (!country) fail("no country (set one, or give the company location an address)");
+  const c = m.company?.reference || fail("no company");
+  const locations = c.locations.nodes;
+  const location = locations.length === 1 ? locations[0] : locations.find((l) => l.externalId === key);
+  if (!location) fail(`company "${c.name}" has ${locations.length} locations and none has External ID "${key}"`);
+  if (!c.mainContact) fail(`company "${c.name}" has no main contact`);
+  const country = location.shippingAddress?.countryCode || location.billingAddress?.countryCode
+    || fail(`company "${c.name}": its location has no address (its country decides the prices)`);
 
-  return { origins: m.origins?.jsonValue || [], collection, events, company, paymentTerms, country };
+  return {
+    origins: m.origins?.jsonValue || [],
+    collection,
+    events,
+    company: { companyId: c.id, locationId: location.id, contactId: c.mainContact.id },
+    paymentTerms: location.buyerExperienceConfiguration?.paymentTermsTemplate?.id || null,
+    country,
+  };
 }
 
 // ---- GET /products ------------------------------------------------------------------
@@ -184,9 +183,7 @@ async function loadSite(key, env) {
 // the difference is the company's commission. The catalog still decides which items show.
 async function getProducts(site, env) {
   const { collection, country } = site;
-  const context = site.company
-    ? { companyLocationId: site.company.locationId }
-    : { country };
+  const context = { companyLocationId: site.company.locationId };
   const nodes = (
     await shopify(env, PRODUCTS, {
       handle: collection,
@@ -280,16 +277,10 @@ async function checkout(siteKey, site, body, env) {
       paymentTermsTemplateId: site.paymentTerms,
       paymentSchedules: [{ issuedAt: new Date().toISOString() }],
     };
-  if (site.company) {
-    const { companyId, locationId, contactId } = site.company;
-    input.purchasingEntity = {
-      purchasingCompany: {
-        companyId,
-        companyLocationId: locationId,
-        companyContactId: contactId,
-      },
-    };
-  }
+  const { companyId, locationId, contactId } = site.company;
+  input.purchasingEntity = {
+    purchasingCompany: { companyId, companyLocationId: locationId, companyContactId: contactId },
+  };
   const created = (await shopify(env, CREATE, { input })).draftOrderCreate;
   if (created.userErrors?.length)
     throw new Error(`draft order create: ${JSON.stringify(created.userErrors)}`);

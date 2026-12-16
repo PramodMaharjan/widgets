@@ -1,7 +1,7 @@
 # Worker: Cloudflare API for the quick-order widget (product list and checkout)
 
-Returns the Kick Culture items in each partner company's catalog at retail prices (in the site's
-country), so `quick-order/quick-order.js` can show them on the partner's website without a
+Returns the Kick Culture items in each partner company's catalog at retail prices (in the country of
+the company's location), so `quick-order/quick-order.js` can show them on the partner's website without a
 login, and creates a draft order for the company at checkout, at its catalog prices (Kick
 Culture completes it in Shopify Admin). The catalog prices never leave the Worker: the checkout
 reply's total is the retail total.
@@ -59,11 +59,10 @@ No code change or deploy: everything is set in Shopify Admin.
    - **Events** (optional): Widget event entries, each a page keyword and a collection. When the
      booking page's address contains the keyword (`…/sunset-dinner-at-skyline-48552`), that
      event's collection shows instead.
-   - **Company** (empty for a retail site, whose orders are due on receipt). If the company has
-     several locations, set the **External ID** of the one to use to the site key.
+   - **Company**: the partner's company. If it has several locations, set the **External ID**
+     of the one to use to the site key. The location's address country decides which retail
+     prices guests see (its Shopify market).
    - **Commission %** (optional; not applied yet).
-   - **Country** (optional): whose retail prices guests see, e.g. `US`. Empty: the company
-     location's country.
    - Status **Active**. Set it to **Draft** to switch the widget off on that site.
 
 Changes show within 5 minutes (the Worker keeps each site for 5 minutes).
@@ -78,4 +77,4 @@ Then give the partner this snippet:
 Which items each company's guests see, and what the company pays for them, is set in Shopify
 admin, in the catalog assigned to its company location (or the B2B market it belongs to).
 For a 20% commission, give the catalog a price list 20% below retail. Guests always see the
-retail price of the site's country. Changes show within 5 minutes.
+retail price of the location's country. Changes show within 5 minutes.

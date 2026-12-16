@@ -40,8 +40,8 @@ Current widgets:
 - Keep the Worker name `kc-widgets` in `wrangler.toml`: it must match the existing Cloudflare
   Worker and the widgets' `API_URL`. Renaming means a new Worker address.
 - Partner sites live in Shopify, not in the repo: one "Widget site" metaobject entry per site
-  (handle = site key: allowed origins, collection, events, company, country). The company gives
-  the location, main contact and payment terms. Adding a site needs no code change or deploy.
+  (handle = site key: allowed origins, collection, events, company). The company gives the
+  location, main contact, payment terms and country (whose retail prices show). Adding a site needs no code change or deploy.
   Keep business data in Shopify so the backend can move off Cloudflare.
 - `worker/src/index.js`: Shopify token, site lookup (cached 5 min), product query, draft-order checkout.
 - Secrets `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` live in Cloudflare only; never
