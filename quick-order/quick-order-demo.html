@@ -255,8 +255,12 @@ function submitReservation() {
 // The booking platform's "reservation created" step: Kick Culture order for any picked items
 // (no items picked → no order)
 function onReservationCreated() {
-  // Quick order widget: places the order for the picked items
-  QuickOrder.placeOrder();
+  // Quick order widget: places the order for the picked items, needed at the booking's date and
+  // time, under the reservation number (so a second call can't order twice)
+  QuickOrder.placeOrder({
+    neededBy: `${booking.date}T${booking.time}`,
+    reference: booking.reservationId,
+  });
 }
 </script>
 <!-- Quick order widget script -->

@@ -8,7 +8,12 @@
  *        guest pays)
  *        page: the booking page's path, e.g. /experiences/skyline/sunset-dinner-48552.
  *        Collection: the event found in it (sunset-dinner), else the site's default.
- *        body: { items: [{ variantId, quantity }] }
+ *        body: { items: [{ variantId, quantity }], neededBy?, reference? }
+ *          neededBy: when the items are needed, local time at the partner, e.g. "2026-12-24T19:30"
+ *            or "2026-12-24". Shown on the draft; its stock is held until then.
+ *          reference: the host's own reference, e.g. its booking number "BK-1042". Shown on the
+ *            draft and tagged ref-BK-1042; a second checkout with the same reference returns the
+ *            existing draft instead of creating another.
  *
  * Sites: one "Widget site" metaobject entry per partner website in Shopify Admin
  * (Content > Metaobjects), its handle being the site key. See loadSite() below.
@@ -20,6 +25,7 @@
 const SHOPIFY_API = "2026-10";
 const MAX_QTY = 99;
 const SITE_CACHE_MS = 5 * 60_000; // Admin changes to a site show within 5 minutes
+const DAY_MS = 24 * 60 * 60_000;
 
 // ---- Shopify queries ------------------------------------------------------------------
 const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!) {
@@ -52,6 +58,12 @@ const SITE = `query ($handle: String!) {
       } }
     } } }
   }
+}`;
+const DRAFT_BY_TAGS = `query ($q: String!) {
+  draftOrders(first: 1, query: $q) { nodes {
+    name
+    lineItems(first: 100) { nodes { quantity originalUnitPriceSet { shopMoney { amount currencyCode } } } }
+  } }
 }`;
 const CREATE = `mutation ($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { name } userErrors { message } } }`;
 
@@ -246,6 +258,24 @@ async function checkout(siteKey, site, body, env) {
     );
   }
 
+  const { neededBy, reference, reserveUntil } = orderDetails(body);
+
+  // Already ordered for this reference (e.g. the host page called twice): that draft, not a new one
+  if (reference) {
+    const q = `tag:'site-${siteKey}' AND tag:'ref-${reference}'`;
+    const found = (await shopify(env, DRAFT_BY_TAGS, { q })).draftOrders.nodes[0];
+    if (found) {
+      const lines = found.lineItems.nodes;
+      const total = lines.reduce((t, l) => t + Number(l.originalUnitPriceSet.shopMoney.amount) * l.quantity, 0);
+      return {
+        orderNumber: found.name,
+        total: total.toFixed(2),
+        currency: lines[0]?.originalUnitPriceSet.shopMoney.currencyCode,
+        existing: true,
+      };
+    }
+  }
+
   // 1. Every item must be in the site's list, in the company's catalog, and in stock
   const { products, currency } = await getProducts(site, env);
   const variants = products.flatMap((p) =>
@@ -270,6 +300,19 @@ async function checkout(siteKey, site, body, env) {
     })),
     tags: ["kc-widget", `site-${siteKey}`],
   };
+  const details = [];
+  if (neededBy) {
+    details.push({ key: "Needed by", value: neededBy.replace("T", " ") }); // as written: partner's local time
+    input.reserveInventoryUntil = reserveUntil;
+  }
+  if (reference) {
+    details.push({ key: "Reference", value: reference });
+    input.tags.push(`ref-${reference}`);
+  }
+  if (details.length) {
+    input.customAttributes = details;
+    input.note = details.map((d) => `${d.key}: ${d.value}`).join("\n");
+  }
   if (site.paymentTerms)
     input.paymentTerms = {
       paymentTermsTemplateId: site.paymentTerms,
@@ -300,6 +343,25 @@ async function checkout(siteKey, site, body, env) {
     total: total.toFixed(2),
     currency,
   };
+}
+
+// The host page's optional neededBy and reference (see the top of this file)
+function orderDetails({ neededBy, reference }) {
+  let reserveUntil;
+  if (neededBy !== undefined) {
+    const m = typeof neededBy === "string" && /^(\d{4}-\d{2}-\d{2})(T([01]\d|2[0-3]):[0-5]\d)?$/.exec(neededBy);
+    const day = m ? new Date(`${m[1]}T00:00:00Z`) : null;
+    if (!day || isNaN(day) || day.toISOString().slice(0, 10) !== m[1])
+      throw new VisitorError("The order's date is not valid.");
+    if (day < Date.now() - 2 * DAY_MS || day > Date.now() + 366 * DAY_MS)
+      throw new VisitorError("The order's date must be from today to a year ahead.");
+    // The time zone isn't known: hold the stock until the end of the day after, which covers
+    // that date in every time zone
+    reserveUntil = new Date(day.getTime() + 2 * DAY_MS).toISOString();
+  }
+  if (reference !== undefined && !(typeof reference === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(reference)))
+    throw new VisitorError("The order's reference is not valid (letters, digits, - and _, at most 40).");
+  return { neededBy, reference, reserveUntil };
 }
 
 // ---- Shopify Admin API --------------------------------------------------------------
