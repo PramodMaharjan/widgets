@@ -273,7 +273,7 @@ async function checkout(siteKey, site, body, env) {
       variantId,
       quantity,
     })),
-    tags: ["kc-widget", `site-${siteKey}`],
+    tags: ["quick-order", `site-${siteKey}`],
   };
   if (neededBy) {
     // "Additional details" on the draft, as written (partner's local time); the note stays free for staff
