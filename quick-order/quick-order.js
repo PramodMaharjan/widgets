@@ -11,13 +11,11 @@
  *   Optional: when the page address names an event (…/sunset-dinner-at-skyline-48552),
  *   that event's products show instead.
  *
- *   QuickOrder.placeOrder({ neededBy: '2026-12-24T19:30', reference: 'BK-1042' });
- *   // → { orderNumber, total, currency, existing? }  or  { skipped: true }  or  { error }
+ *   QuickOrder.placeOrder({ neededBy: '2026-12-24T19:30' });
+ *   // → { orderNumber, total, currency }  or  { skipped: true }  or  { error }
  *   //   total: what the visitor pays (catalog prices)
  *   //   neededBy (optional): when the items are needed, local time, "YYYY-MM-DD" or with "THH:MM";
  *   //     the stock is held until then
- *   //   reference (optional): the host's own reference, e.g. its booking number (letters, digits,
- *   //     - and _). Calling again with the same reference returns that order (existing: true).
  */
 (() => {
   'use strict';
@@ -129,7 +127,7 @@
 
   // ---- For the host page: place the order when it is ready ---------------------------------
   window.QuickOrder = {
-    async placeOrder({ neededBy, reference } = {}) {
+    async placeOrder({ neededBy } = {}) {
       if (!picks.size) return { skipped: true };
       try {
         const r = await fetch(`${API_URL}/checkout?${query()}`, {
@@ -138,8 +136,7 @@
           // IDs and quantities only: Shopify applies the company's prices
           body: JSON.stringify({
             items: [...picks].map(([variantId, quantity]) => ({ variantId, quantity })),
-            neededBy,
-            reference
+            neededBy
           })
         });
         const res = await r.json();

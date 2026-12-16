@@ -20,16 +20,13 @@ When the host page is ready to order:
 ```js
 const result = await QuickOrder.placeOrder({
   neededBy: '2026-12-24T19:30',  // optional: when the items are needed (local time)
-  reference: 'BK-1042',          // optional: your own reference, e.g. the booking number
 });
-// { orderNumber, total, currency, existing? }  or  { skipped: true }  or  { error }
+// { orderNumber, total, currency }  or  { skipped: true }  or  { error }
 // total: what the visitor pays (catalog prices), before the company's commission
 ```
 
-Both options are shown on the Shopify draft order. `neededBy` (`YYYY-MM-DD`, optionally with
-`THH:MM`) also holds the items' stock until then. `reference` (letters, digits, `-` and `_`, at
-most 40) tags the draft `ref-BK-1042`; calling `placeOrder()` again with the same reference
-returns that draft (`existing: true`) instead of ordering twice.
+`neededBy` (`YYYY-MM-DD`, optionally with `THH:MM`) is shown on the Shopify draft order as
+"Needed by", and the items' stock is held until then.
 
 Optional: when the page address names an event configured for the site
 (e.g. `…/sunset-dinner-at-skyline-48552`), that event's products show instead.
