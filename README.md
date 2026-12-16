@@ -4,10 +4,10 @@ Embeddable widgets for partner websites. One folder per widget, each with the sc
 
 ## quick-order
 
-Shows a company's products on any page at retail prices (what the visitor pays). The visitor
+Shows a company's products on any page at its catalog prices (what the visitor pays). The visitor
 picks sizes and quantities, and the host page places a Shopify draft order for the picks when
 it is ready (for example after a booking or form is saved). The draft order is for the company,
-at retail prices less its commission (an order discount). Only retail prices and totals reach
+at its catalog prices less its commission (an order discount). The commission never reaches
 the browser.
 
 ```html
@@ -20,7 +20,7 @@ When the host page is ready to order:
 ```js
 const result = await QuickOrder.placeOrder();
 // { orderNumber, total, currency }  or  { skipped: true }  or  { error }
-// total: the retail total (what the visitor pays), not the company's catalog total
+// total: what the visitor pays (catalog prices), before the company's commission
 ```
 
 Optional: when the page address names an event configured for the site

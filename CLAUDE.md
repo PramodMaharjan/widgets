@@ -17,12 +17,12 @@ worker/                    Cloudflare Worker: the API the widgets call (see Back
 
 Current widgets:
 
-- `quick-order/`: shows a company's products at retail prices on any host page; the visitor
+- `quick-order/`: shows a company's products at its catalog prices on any host page; the visitor
   picks sizes and quantities. When the host page is ready (after a booking, a form, a sign-up…),
   it calls `QuickOrder.placeOrder()`, which creates a Shopify draft order for the picks.
-  The order is for the company at its catalog prices (kept at retail) less its commission
-  (an order discount, from the Widget site entry); the widget and `placeOrder()` only ever
-  see retail prices and totals.
+  The catalog price is what the visitor pays; the order is for the company at those prices less
+  its commission (an order discount, from the Widget site entry). The widget and
+  `placeOrder()` never see the commission.
   Keep it use-case neutral: anything specific to one host (bookings, events) belongs in the
   host page or the site config, not in the widget. The demo shows it inside a booking pop-up.
   Moved from `kc-widgets` (`kc-company-list.js` became `quick-order.js`,
@@ -42,7 +42,7 @@ Current widgets:
   Worker and the widgets' `API_URL`. Renaming means a new Worker address.
 - Partner sites live in Shopify, not in the repo: one "Widget site" metaobject entry per site
   (handle = site key: allowed origins, collection, events, company). The company gives the
-  location, main contact, payment terms and country (whose retail prices show). Adding a site needs no code change or deploy.
+  location, main contact and payment terms. Adding a site needs no code change or deploy.
   Keep business data in Shopify so the backend can move off Cloudflare.
 - `worker/src/index.js`: Shopify token, site lookup (cached 5 min), product query, draft-order checkout.
 - Secrets `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` live in Cloudflare only; never

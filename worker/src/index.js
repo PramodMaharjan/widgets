@@ -1,11 +1,11 @@
 /**
  * Kick Culture widget API (Cloudflare Worker)
  *
- *   GET  /products?site=harbour-lights&page=…  →  the event's items at retail prices
- *        (the company's catalog decides which items show; its catalog prices stay here)
- *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company,
- *        at its catalog prices less the site's commission; replies with the retail total
- *        (what the guest pays)
+ *   GET  /products?site=harbour-lights&page=…  →  the event's items at the company's catalog
+ *        prices (what the guest pays; the catalog decides which items show and their price)
+ *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company, at its
+ *        catalog prices less the site's commission; replies with the catalog total (what the
+ *        guest pays)
  *        page: the booking page's path, e.g. /experiences/skyline/sunset-dinner-48552.
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }] }
@@ -22,7 +22,7 @@ const MAX_QTY = 99;
 const SITE_CACHE_MS = 5 * 60_000; // Admin changes to a site show within 5 minutes
 
 // ---- Shopify queries ------------------------------------------------------------------
-const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!, $country: CountryCode!) {
+const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!) {
   collectionByIdentifier(identifier: { handle: $handle }) {
     products(first: 50) { nodes {
       title status description(truncateAt: 160)
@@ -30,7 +30,6 @@ const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, 
       featuredMedia { preview { image { url altText } } }
       variants(first: 100) { nodes { id title availableForSale
         contextualPricing(context: $price) { price { amount currencyCode } }
-        retail: contextualPricing(context: { country: $country }) { price { amount currencyCode } }
       } }
     } }
   }
@@ -49,7 +48,6 @@ const SITE = `query ($handle: String!) {
       id name mainContact { id }
       locations(first: 50) { nodes {
         id externalId
-        shippingAddress { countryCode } billingAddress { countryCode }
         buyerExperienceConfiguration { paymentTermsTemplate { id } }
       } }
     } } }
@@ -136,8 +134,7 @@ function reply(data, status, origin = "*") {
 // Entry handle = site key. Fields: name, allowed_origins, collection, events (Widget event:
 // keyword + collection), company, commission_percent. Draft entries are switched off.
 // From the company: its location (the only one, or the one whose External ID is the site key),
-// its main contact (orders are placed under it), the location's payment terms, and the
-// location's country (whose retail prices guests see).
+// its main contact (orders are placed under it) and the location's payment terms.
 const sites = new Map(); // site key → { site, expiresAt }; null site = unknown key
 
 async function getSite(key, env) {
@@ -168,8 +165,6 @@ async function loadSite(key, env) {
   if (!c.mainContact) fail(`company "${c.name}" has no main contact`);
   const commission = Number(m.commission?.value || 0);
   if (!(commission >= 0 && commission < 100)) fail(`commission ${m.commission.value}% is not 0–99`);
-  const country = location.shippingAddress?.countryCode || location.billingAddress?.countryCode
-    || fail(`company "${c.name}": its location has no address (its country decides the prices)`);
 
   return {
     origins: m.origins?.jsonValue || [],
@@ -178,23 +173,20 @@ async function loadSite(key, env) {
     company: { companyId: c.id, locationId: location.id, contactId: c.mainContact.id },
     commission,
     paymentTerms: location.buyerExperienceConfiguration?.paymentTermsTemplate?.id || null,
-    country,
   };
 }
 
 // ---- GET /products ------------------------------------------------------------------
-// Two prices per item: the company's catalog price (what it pays Kick Culture) and the retail
-// price in the site's country (what the guest pays). Only the retail price leaves the Worker:
-// the difference is the company's commission. The catalog still decides which items show.
+// The company's catalog decides which items show and at what price: the price the guest pays.
+// The company's commission comes off its order at checkout, never off these prices.
 async function getProducts(site, env) {
-  const { collection, country } = site;
+  const { collection } = site;
   const context = { companyLocationId: site.company.locationId };
   const nodes = (
     await shopify(env, PRODUCTS, {
       handle: collection,
       pub: context,
       price: context,
-      country,
     })
   ).collectionByIdentifier?.products.nodes;
   if (!nodes) throw new Error(`Collection "${collection}" not found`);
@@ -208,11 +200,11 @@ async function getProducts(site, env) {
         description: (p.description || "").replace(/\s+/g, " ").trim(),
         image: img ? { url: img.url, alt: img.altText || p.title } : null,
         variants: p.variants.nodes
-          .filter((v) => v.contextualPricing && v.retail) // in the company's catalog
+          .filter((v) => v.contextualPricing) // in the company's catalog
           .map((v) => ({
             id: v.id,
             title: v.title,
-            price: v.retail.price.amount, // retail: the catalog price is never sent
+            price: v.contextualPricing.price.amount,
             available: v.availableForSale,
           })),
       };
@@ -221,7 +213,7 @@ async function getProducts(site, env) {
 
   return {
     currency:
-      nodes[0]?.variants.nodes[0]?.retail?.price.currencyCode ||
+      nodes[0]?.variants.nodes[0]?.contextualPricing?.price.currencyCode ||
       "NPR",
     products,
   };
@@ -229,7 +221,7 @@ async function getProducts(site, env) {
 
 // ---- POST /checkout -----------------------------------------------------------------
 // Only IDs and quantities come from the browser; Shopify prices the order from the company's catalog.
-// The reply's total is the retail total, so a host page can show it to the guest.
+// The reply's total is the catalog total (before commission), so a host page can show it to the guest.
 async function checkout(siteKey, site, body, env) {
   // Items: combine repeats, check quantities
   if (
@@ -298,7 +290,8 @@ async function checkout(siteKey, site, body, env) {
     throw new Error(`draft order create: ${JSON.stringify(created.userErrors)}`);
 
   // Left as a draft: Kick Culture completes it in Shopify Admin.
-  // Total: retail prices × quantities (the draft order's own total is the catalog price).
+  // Total: catalog prices × quantities, what the guest pays (the draft order's own total is
+  // after the company's commission).
   let total = 0;
   for (const [id, qty] of items) total += Number(variants.find((v) => v.id === id).price) * qty;
   return {
