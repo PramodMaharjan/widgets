@@ -6,12 +6,13 @@ No build step, no framework, no npm packages in the widgets themselves.
 
 ## Layout
 
-One folder per widget, named after what it does, not after a client:
+One folder per widget, named after what it does, not after a client, plus the shared API:
 
 ```
 <widget-name>/
   <widget-name>.js         the widget (the file partners load)
   <widget-name>-demo.html  a demo page that shows it working in a realistic host page
+worker/                    Cloudflare Worker: the API the widgets call (see Backend)
 ```
 
 Current widgets:
@@ -28,11 +29,20 @@ Current widgets:
 
 ## Backend
 
-The API (`GET /products`, `POST /checkout`) is the Cloudflare Worker in the separate
-`kc-widgets` repo (`kc-widgets/worker/`), deployed at
-`https://kc-widgets.pramodmaharjan-online.workers.dev` (the `API_URL` at the top of the widget).
-Site keys, allowed origins, collections and events live in `kc-widgets/worker/src/sites.js`.
-Do not change that repo from here unless asked.
+`worker/` is the Cloudflare Worker that serves the widgets' API (`GET /products`,
+`POST /checkout`), deployed at `https://kc-widgets.pramodmaharjan-online.workers.dev`
+(the `API_URL` at the top of each widget). Setup steps are in `worker/README.md`.
+
+- Cloudflare builds it from this repo (root directory `worker`, `npx wrangler deploy`):
+  every push to `main` deploys it, so a pushed Worker change goes live.
+- Keep the Worker name `kc-widgets` in `wrangler.toml`: it must match the existing Cloudflare
+  Worker and the widgets' `API_URL`. Renaming means a new Worker address.
+- `worker/src/sites.js`: site keys, allowed origins (CORS), collections, events, the B2B
+  company and payment terms per partner site.
+- `worker/src/index.js`: Shopify token, product query, draft-order checkout.
+- Secrets `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` live in Cloudflare only; never
+  put them in the repo.
+- The old `kc-widgets` repo still has its own copy; do not change that repo from here.
 
 ## Conventions for widget code
 

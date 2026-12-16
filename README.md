@@ -25,7 +25,7 @@ Optional: when the page address names an event configured for the site
 
 Demo (inside a booking pop-up): [quick-order/quick-order-demo.html](quick-order/quick-order-demo.html)
 
-The API is the Cloudflare Worker in the `kc-widgets` repo (`worker/`).
+The API is the Cloudflare Worker in [worker/](worker/) (setup: [worker/README.md](worker/README.md)).
 
 ## Run locally
 
