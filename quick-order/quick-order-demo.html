@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyline Kathmandu – Book an experience (demo)</title>
+<style>
+  :root { --gold: #a0700b; --ink: #111; --muted: #666; --line: #e6e6e6; --navy: #0b1a2b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #f6f5f2; }
+  .note { background: var(--navy); color: #fff; font-size: 13px; text-align: center; padding: 8px 16px; }
+  header { max-width: 1240px; margin: 0 auto; padding: 56px 16px 24px; text-align: center; }
+  header h1 { margin: 0; font-size: 44px; font-weight: 300; }
+  main { max-width: 1240px; margin: 0 auto; padding: 16px 16px 64px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 48px; }
+
+  /* Experience cards */
+  .event { display: flex; flex-direction: column; background: #fff; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+  .event img { width: 100%; aspect-ratio: 2 / 1.05; object-fit: cover; display: block; }
+  .event .body { padding: 24px 30px 30px; display: flex; flex-direction: column; flex: 1; }
+  .event h2 { margin: 0 0 8px; font-size: 24px; font-weight: 500; }
+  .event .meta { color: var(--muted); font-size: 15px; min-height: 22px; }
+  .event .body p { margin: 18px 0 28px; font-size: 18px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .details { margin-top: auto; align-self: flex-start; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
+  .details:hover { text-decoration: underline; }
+  @media (max-width: 1000px) { main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; } }
+  @media (max-width: 640px) { main { grid-template-columns: 1fr; } header h1 { font-size: 32px; } }
+
+  .btn { align-self: flex-start; padding: 11px 20px; border: 0; border-radius: 8px; background: var(--gold); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-ghost { background: none; color: var(--ink); text-decoration: underline; padding: 11px 6px; }
+
+  /* Booking pop-up */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+  .overlay[hidden] { display: none; }
+  .modal { width: min(560px, 100%); max-height: 100%; overflow: auto; background: #fff; border-radius: 14px; display: flex; flex-direction: column; }
+  .modal-top { background: var(--navy); color: #fff; padding: 12px 48px; text-align: center; font-size: 14px; position: relative; border-radius: 14px 14px 0 0; }
+  .modal-top button { position: absolute; top: 6px; width: 34px; height: 34px; border: 0; background: none; color: #fff; font-size: 22px; cursor: pointer; }
+  .modal-top .back { left: 8px; }
+  .modal-top .close { right: 8px; }
+  .hold { background: var(--navy); color: #fff; border-top: 1px solid rgba(255,255,255,.2); text-align: center; font-size: 13px; padding: 6px; }
+  .step-title { background: #eee; text-align: center; padding: 16px; font-size: 18px; margin: 0; font-weight: 500; }
+  .step { padding: 20px; }
+  .step label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+  .step input, .step select, .step textarea { display: block; width: 100%; margin-top: 6px; padding: 10px; font: inherit; font-weight: 400; border: 1px solid #ccc; border-radius: 8px; }
+  .slots { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
+  .slot { padding: 8px 14px; border: 1px solid var(--gold); border-radius: 999px; background: #fff; color: var(--gold); font: inherit; cursor: pointer; }
+  .slot[aria-pressed="true"] { background: var(--gold); color: #fff; }
+  .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-top: 1px solid var(--line); }
+  .error { color: #b42318; font-size: 14px; margin: 0 0 8px; }
+  .error:empty { display: none; }
+
+  /* Slot for the quick order widget (next step) */
+  .step-addons { padding: 0; }
+
+  .summary { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0 16px; }
+  .summary div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .summary div:last-child { border-bottom: 0; }
+  .check { display: flex !important; gap: 8px; align-items: flex-start; font-weight: 400 !important; }
+  .check input { width: auto !important; margin-top: 4px !important; }
+  .done { text-align: center; padding: 32px 24px; }
+  .done h3 { font-size: 24px; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+  <div class="note">Demo booking page (fictional venue, test company "Harbour Lights Rooftop"). Bookings are not real, but picked Kick Culture items create a real test draft order in Shopify.</div>
+
+  <header>
+    <h1>Join us at Skyline - Kathmandu</h1>
+  </header>
+
+  <main id="events"></main>
+
+  <!-- Booking pop-up -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
+      <div class="modal-top">
+        <button type="button" class="back" id="back" aria-label="Back">‹</button>
+        <span id="modal-heading">Book</span>
+        <button type="button" class="close" id="close" aria-label="Close">×</button>
+      </div>
+      <div class="hold" id="hold" hidden>We're holding this table for <strong id="hold-time">5:00</strong> minutes</div>
+      <div id="step"></div>
+    </div>
+  </div>
+
+<script>
+// ---- Experiences (would come from the booking platform) -------------------------
+// Opening an experience gives the page its own address, like a live booking site
+// (…#/experiences/skyline/sunset-dinner-at-skyline-4855); the quick order widget reads it.
+// The address must contain the event key from kc-widgets/worker/src/sites.js → events.
+// Photos: Unsplash (Lilian Do Khac, Romain Gal, Clay Banks), free under the Unsplash License
+const IMG = (id) => `https://images.unsplash.com/photo-${id}?w=900&q=75&fm=jpg`;
+const EVENTS = [
+  { id: 'sunset-dinner', name: 'Sunset Dinner at Skyline', meta: 'NPR 6,500',
+    img: IMG('1750353425450-36c190bfd7aa'), alt: 'Candlelit dinner table at sunset',
+    text: 'Watch the sun sink behind the Himalayas from level 12 of Skyline Kathmandu. For NPR 6,500 per person, enjoy a three-course menu and a welcome drink.',
+    times: ['17:30', '18:00', '18:30'] },
+  { id: 'private-dining-room', name: 'The Private Dining Room on Level 12', meta: 'Minimum spend required',
+    img: IMG('1778694277039-5cbf0b9a1fcf'), alt: 'Friends sharing a candlelit dinner at a long table',
+    text: 'Suspended above the glittering valley, our glass-walled Private Dining Room seats up to 16 guests for celebrations and gatherings.',
+    times: ['18:00', '19:00', '20:00'] },
+  { id: 'express-lunch', name: 'Express Lunch at Skyline', meta: '',
+    img: IMG('1696986293936-d8d080a88f50'), alt: 'Bright dining room with tall windows',
+    text: 'Elevate your lunchtime at Skyline with a 60-minute selected Express Lunch, where two courses are served with a view.',
+    times: ['12:00', '12:30', '13:00', '13:30'] }
+];
+
+// ---- Event list ----------------------------------------------------------------------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+document.getElementById('events').innerHTML = EVENTS.map((e) => `
+  <article class="event">
+    <img src="${e.img}" alt="${esc(e.alt)}" loading="lazy">
+    <div class="body">
+      <h2>${esc(e.name)}</h2>
+      <div class="meta">${esc(e.meta)}</div>
+      <p>${esc(e.text)}</p>
+      <button type="button" class="details" data-book="${e.id}">View Details</button>
+    </div>
+  </article>`).join('');
+
+// ---- Booking state -------------------------------------------------------------------
+const overlay = document.getElementById('overlay');
+const stepEl = document.getElementById('step');
+const holdEl = document.getElementById('hold');
+let booking, step, holdTimer;
+
+const today = new Date().toISOString().slice(0, 10);
+const prettyDate = (d) => new Date(d + 'T00:00').toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
+
+document.getElementById('events').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-book]');
+  if (btn) openBooking(EVENTS.find((ev) => ev.id === btn.dataset.book));
+});
+document.getElementById('close').onclick = closeBooking;
+document.getElementById('back').onclick = () => { if (step > 1 && step < 4) { step -= 1; draw(); } };
+overlay.addEventListener('click', (e) => { if (e.target === overlay) closeBooking(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) closeBooking(); });
+
+function openBooking(event) {
+  booking = { event, date: today, guests: 2, time: '' };
+  step = 1;
+  const slug = event.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  history.replaceState(null, '', `#/experiences/skyline/${slug}-${EVENTS.indexOf(event) + 4855}`);
+  overlay.hidden = false;
+  draw();
+}
+
+function closeBooking() {
+  overlay.hidden = true;
+  history.replaceState(null, '', location.pathname);
+  clearInterval(holdTimer);
+}
+
+function startHold() {
+  let left = 300;
+  clearInterval(holdTimer);
+  holdEl.hidden = false;
+  const tick = () => {
+    document.getElementById('hold-time').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (left-- <= 0) { clearInterval(holdTimer); step = 1; draw('Your hold expired. Please choose a time again.'); }
+  };
+  tick();
+  holdTimer = setInterval(tick, 1000);
+}
+
+// ---- Steps ---------------------------------------------------------------------------
+// 1 When · 2 Enhance your reservation · 3 Review & submit · 4 Confirmation
+function draw(error = '') {
+  const b = booking;
+  document.getElementById('modal-heading').textContent =
+    step === 1 ? `Book · ${b.event.name}` : `${prettyDate(b.date)} · ${b.guests} guest${b.guests > 1 ? 's' : ''} · ${b.time}`;
+  document.getElementById('back').hidden = step === 1 || step === 4;
+  if (step === 1 || step === 4) { holdEl.hidden = true; clearInterval(holdTimer); }
+
+  if (step === 1) {
+    stepEl.innerHTML = `
+      <h3 class="step-title">${esc(b.event.name)}</h3>
+      <div class="step">
+        <p class="error" role="alert">${esc(error)}</p>
+        <label>Date <input type="date" id="date" min="${today}" value="${b.date}"></label>
+        <label>Guests
+          <select id="guests">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option${n === b.guests ? ' selected' : ''}>${n}</option>`).join('')}</select>
+        </label>
+        <label>Time</label>
+        <div class="slots">${b.event.times.map((t) => `<button type="button" class="slot" data-time="${t}" aria-pressed="${t === b.time}">${t}</button>`).join('')}</div>
+      </div>
+      <div class="actions"><span></span><button type="button" class="btn" id="next" ${b.time ? '' : 'disabled'}>Continue</button></div>`;
+    stepEl.querySelector('.slots').onclick = (e) => {
+      const s = e.target.closest('[data-time]');
+      if (!s) return;
+      b.time = s.dataset.time;
+      stepEl.querySelectorAll('.slot').forEach((x) => x.setAttribute('aria-pressed', x === s));
+      document.getElementById('next').disabled = false;
+    };
+    document.getElementById('next').onclick = () => {
+      b.date = document.getElementById('date').value || today;
+      b.guests = Number(document.getElementById('guests').value);
+      if (b.date < today) return draw('Please choose today or a later date.');
+      step = 2; startHold(); draw();
+    };
+  }
+
+  if (step === 2) {
+    // The quick order widget: finds the experience in the page address by itself
+    stepEl.innerHTML = `
+      <h3 class="step-title">Enhance your reservation</h3>
+      <div class="step step-addons">
+        <!-- Quick order widget: shows this event's items -->
+        <div data-quick-order data-site="harbour-lights"></div>
+      </div>
+      <div class="actions"><button type="button" class="btn btn-ghost" id="skip">Skip</button><button type="button" class="btn" id="next">Continue</button></div>`;
+    document.getElementById('skip').onclick = document.getElementById('next').onclick = () => { step = 3; draw(); };
+  }
+
+  if (step === 3) {
+    stepEl.innerHTML = `
+      <h3 class="step-title">Summary</h3>
+      <form class="step" id="details" novalidate>
+        <div class="summary">
+          <div><span>Experience</span><strong>${esc(b.event.name)}</strong></div>
+          <div><span>Date & time</span><strong>${prettyDate(b.date)} · ${b.time}</strong></div>
+          <div><span>Guests</span><strong>${b.guests}</strong></div>
+        </div>
+        <label class="check"><input type="checkbox" name="policy"> I agree to the venue's booking policy *</label>
+        <p class="error" role="alert">${esc(error)}</p>
+      </form>
+      <div class="actions"><span></span><button type="submit" form="details" class="btn">Submit</button></div>`;
+    document.getElementById('details').onsubmit = (e) => {
+      e.preventDefault();
+      if (!e.target.elements.policy.checked) return draw('Please agree to the booking policy.');
+      submitReservation();
+    };
+  }
+
+  if (step === 4) {
+    stepEl.innerHTML = `
+      <div class="done">
+        <h3>You're booked!</h3>
+        <p>${esc(b.event.name)} · ${prettyDate(b.date)} · ${b.time} · ${b.guests} guest${b.guests > 1 ? 's' : ''}</p>
+        <p>Reservation <strong>${esc(b.reservationId)}</strong></p>
+        <button type="button" class="btn" id="done-btn">Done</button>
+      </div>`;
+    document.getElementById('done-btn').onclick = closeBooking;
+  }
+}
+
+// ---- "Booking saved" (simulated) ---------------------------------------------------
+function submitReservation() {
+  booking.reservationId = 'DEMO-' + Date.now().toString(36).toUpperCase();
+  step = 4;
+  draw();
+  onReservationCreated();
+}
+
+// The booking platform's "reservation created" step: Kick Culture order for any picked items
+// (no items picked → no order)
+function onReservationCreated() {
+  // Quick order widget: places the order for the picked items
+  QuickOrder.placeOrder();
+}
+</script>
+<!-- Quick order widget script -->
+<script src="quick-order.js"></script>
+</body>
+</html>
