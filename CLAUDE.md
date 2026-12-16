@@ -17,9 +17,11 @@ worker/                    Cloudflare Worker: the API the widgets call (see Back
 
 Current widgets:
 
-- `quick-order/`: shows a company's products at its B2B prices on any host page; the visitor
+- `quick-order/`: shows a company's products at retail prices on any host page; the visitor
   picks sizes and quantities. When the host page is ready (after a booking, a form, a sign-up…),
   it calls `QuickOrder.placeOrder()`, which creates a Shopify draft order for the picks.
+  The order is for the company at its catalog prices (retail minus its commission); the
+  widget and `placeOrder()` only ever see retail prices and totals.
   Keep it use-case neutral: anything specific to one host (bookings, events) belongs in the
   host page or the site config, not in the widget. The demo shows it inside a booking pop-up.
   Moved from `kc-widgets` (`kc-company-list.js` became `quick-order.js`,
@@ -37,7 +39,8 @@ Current widgets:
   every push to `main` deploys it, so a pushed Worker change goes live.
 - Keep the Worker name `kc-widgets` in `wrangler.toml`: it must match the existing Cloudflare
   Worker and the widgets' `API_URL`. Renaming means a new Worker address.
-- `worker/src/sites.js`: site keys, allowed origins (CORS), collections, events, the B2B
+- `worker/src/sites.js`: site keys, allowed origins (CORS), country (whose retail prices show),
+  collections, events, the B2B
   company and payment terms per partner site.
 - `worker/src/index.js`: Shopify token, product query, draft-order checkout.
 - Secrets `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` live in Cloudflare only; never

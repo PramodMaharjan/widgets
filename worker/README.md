@@ -1,8 +1,10 @@
 # Worker: Cloudflare API for the quick-order widget (product list and checkout)
 
-Returns Kick Culture items with each partner company's B2B prices, so `quick-order/quick-order.js`
-can show them on the partner's website without a login, and creates a draft order for the
-company at checkout (Kick Culture completes it in Shopify Admin).
+Returns the Kick Culture items in each partner company's catalog at retail prices (in the site's
+`country`), so `quick-order/quick-order.js` can show them on the partner's website without a
+login, and creates a draft order for the company at checkout, at its catalog prices (Kick
+Culture completes it in Shopify Admin). The catalog prices never leave the Worker: the checkout
+reply's total is the retail total.
 
     GET  /products?site=harbour-lights
     POST /checkout?site=harbour-lights
@@ -61,5 +63,7 @@ Then give the partner this snippet:
 <script src="https://pramodmaharjan.github.io/widgets/quick-order/quick-order.js" defer></script>
 ```
 
-Which items and prices each company sees is set in Shopify admin, in the catalog assigned
-to its company location (or the B2B market it belongs to). Changes show within 5 minutes.
+Which items each company's guests see, and what the company pays for them, is set in Shopify
+admin, in the catalog assigned to its company location (or the B2B market it belongs to).
+For a 20% commission, give the catalog a price list 20% below retail. Guests always see the
+retail price of the site's country. Changes show within 5 minutes.

@@ -4,9 +4,11 @@ Embeddable widgets for partner websites. One folder per widget, each with the sc
 
 ## quick-order
 
-Shows a company's products at its B2B prices on any page. The visitor picks sizes and
-quantities, and the host page places a Shopify draft order for the picks when it is ready
-(for example after a booking or form is saved).
+Shows a company's products on any page at retail prices (what the visitor pays). The visitor
+picks sizes and quantities, and the host page places a Shopify draft order for the picks when
+it is ready (for example after a booking or form is saved). The draft order is for the company,
+at its catalog prices; the difference is its commission. The catalog prices never reach the
+browser.
 
 ```html
 <div data-quick-order data-site="harbour-lights"></div>
@@ -18,6 +20,7 @@ When the host page is ready to order:
 ```js
 const result = await QuickOrder.placeOrder();
 // { orderNumber, total, currency }  or  { skipped: true }  or  { error }
+// total: the retail total (what the visitor pays), not the company's catalog total
 ```
 
 Optional: when the page address names an event configured for the site

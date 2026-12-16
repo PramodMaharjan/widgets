@@ -3,6 +3,8 @@
 // - Key (e.g. "harbour-lights") is the site key used in the snippet: data-site="harbour-lights".
 // - origins: the exact website addresses allowed to use this site key
 //   (scheme + domain, no path). Add e.g. http://localhost:8080 while testing locally.
+// - country: where the site's guests are (two-letter code). The widget shows the retail prices
+//   of that country's Shopify market; the company still pays its catalog prices.
 // - collection: the Shopify collection to list (its handle).
 // - events: optional, event → its own collection. The event is found when the booking page's
 //   address contains its key (…/sunset-dinner-at-skyline-48552 → sunset-dinner).
@@ -18,8 +20,6 @@
 //     gid://shopify/PaymentTermsTemplate/2  Net 7    /3 Net 15   /4 Net 30   /8 Net 45
 //     gid://shopify/PaymentTermsTemplate/5  Net 60   /6 Net 90
 
-export const COUNTRY = "NP";
-
 // The events every restaurant below offers (see the booking demo)
 const EVENTS = {
   "sunset-dinner": "sunset-dinner",
@@ -31,6 +31,7 @@ export const SITES = {
   "harbour-lights": {
     name: "Harbour Lights Rooftop",
     origins: ["https://pramodmaharjan.github.io", "http://localhost:8080"], // localhost: local testing only
+    country: "US",
     collection: "best-sellers",
     events: EVENTS,
     company: {
@@ -44,6 +45,7 @@ export const SITES = {
   "yarra-ember": {
     name: "Yarra Ember Kitchen",
     origins: ["https://pramodmaharjan.github.io"],
+    country: "US",
     collection: "best-sellers",
     events: EVENTS,
     company: {
@@ -57,6 +59,7 @@ export const SITES = {
   "riverside-sunset": {
     name: "Riverside Sunset Terrace",
     origins: ["https://pramodmaharjan.github.io"],
+    country: "US",
     collection: "best-sellers",
     events: EVENTS,
     company: {
@@ -70,6 +73,7 @@ export const SITES = {
   retail: {
     name: "Kick Culture",
     origins: ["https://pramodmaharjan.github.io"],
+    country: "NP",
     collection: "best-sellers",
     company: null,
     paymentTerms: "gid://shopify/PaymentTermsTemplate/1", // Due on receipt

@@ -1,9 +1,9 @@
 /*!
  * Quick order widget: a company's products, at its prices, embedded in any host page
  *
- * Shows the products for a site key at the company's B2B prices. The visitor picks sizes and
- * quantities; when the host page is ready (e.g. after a booking or form is saved), it places the
- * Shopify order for the picks.
+ * Shows the products for a site key at retail prices (the company's catalog decides which show).
+ * The visitor picks sizes and quantities; when the host page is ready (e.g. after a booking or
+ * form is saved), it places the Shopify order for the picks, for the company at its catalog prices.
  *
  *   <script src="https://pramodmaharjan.github.io/widgets/quick-order/quick-order.js"></script>
  *   <div data-quick-order data-site="harbour-lights"></div>
@@ -13,6 +13,7 @@
  *
  *   QuickOrder.placeOrder();
  *   // → { orderNumber, total, currency }  or  { skipped: true }  or  { error }
+ *   //   total: the retail total (what the visitor pays)
  */
 (() => {
   'use strict';

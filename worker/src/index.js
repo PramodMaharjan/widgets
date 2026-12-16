@@ -1,31 +1,36 @@
 /**
  * Kick Culture widget API (Cloudflare Worker)
  *
- *   GET  /products?site=harbour-lights&page=…  →  the event's items at the company's prices
- *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company
+ *   GET  /products?site=harbour-lights&page=…  →  the event's items at retail prices
+ *        (the company's catalog decides which items show; its catalog prices stay here)
+ *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company,
+ *        at its catalog prices; replies with the retail total (what the guest pays)
  *        page: the booking page's path, e.g. /experiences/skyline/sunset-dinner-48552.
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }] }
  *
  * Cloudflare settings: SHOP (wrangler.toml), SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET (secrets)
  */
-import { SITES, COUNTRY } from "./sites.js";
+import { SITES } from "./sites.js";
 
 const SHOPIFY_API = "2026-10";
 const MAX_QTY = 99;
 
 // ---- Shopify queries ------------------------------------------------------------------
-const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!) {
+const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!, $country: CountryCode!) {
   collectionByIdentifier(identifier: { handle: $handle }) {
     products(first: 50) { nodes {
       title status description(truncateAt: 160)
       publishedInContext(context: $pub)
       featuredMedia { preview { image { url altText } } }
-      variants(first: 100) { nodes { id title availableForSale contextualPricing(context: $price) { price { amount currencyCode } } } }
+      variants(first: 100) { nodes { id title availableForSale
+        contextualPricing(context: $price) { price { amount currencyCode } }
+        retail: contextualPricing(context: { country: $country }) { price { amount currencyCode } }
+      } }
     } }
   }
 }`;
-const CREATE = `mutation ($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { name totalPriceSet { shopMoney { amount currencyCode } } } userErrors { message } } }`;
+const CREATE = `mutation ($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { name } userErrors { message } } }`;
 
 // A problem the visitor can fix: its message is shown to them
 class VisitorError extends Error {}
@@ -97,16 +102,20 @@ function reply(data, status, origin = "*") {
 }
 
 // ---- GET /products ------------------------------------------------------------------
+// Two prices per item: the company's catalog price (what it pays Kick Culture) and the retail
+// price in the site's country (what the guest pays). Only the retail price leaves the Worker:
+// the difference is the company's commission. The catalog still decides which items show.
 async function getProducts(site, env) {
-  const { collection } = site;
+  const { collection, country } = site;
   const context = site.company
     ? { companyLocationId: site.company.locationId }
-    : { country: COUNTRY };
+    : { country };
   const nodes = (
     await shopify(env, PRODUCTS, {
       handle: collection,
       pub: context,
       price: context,
+      country,
     })
   ).collectionByIdentifier?.products.nodes;
   if (!nodes) throw new Error(`Collection "${collection}" not found`);
@@ -120,11 +129,11 @@ async function getProducts(site, env) {
         description: (p.description || "").replace(/\s+/g, " ").trim(),
         image: img ? { url: img.url, alt: img.altText || p.title } : null,
         variants: p.variants.nodes
-          .filter((v) => v.contextualPricing)
+          .filter((v) => v.contextualPricing && v.retail) // in the company's catalog
           .map((v) => ({
             id: v.id,
             title: v.title,
-            price: v.contextualPricing.price.amount,
+            price: v.retail.price.amount, // retail: the catalog price is never sent
             available: v.availableForSale,
           })),
       };
@@ -133,7 +142,7 @@ async function getProducts(site, env) {
 
   return {
     currency:
-      nodes[0]?.variants.nodes[0]?.contextualPricing?.price.currencyCode ||
+      nodes[0]?.variants.nodes[0]?.retail?.price.currencyCode ||
       "NPR",
     products,
   };
@@ -141,6 +150,7 @@ async function getProducts(site, env) {
 
 // ---- POST /checkout -----------------------------------------------------------------
 // Only IDs and quantities come from the browser; Shopify prices the order from the company's catalog.
+// The reply's total is the retail total, so a host page can show it to the guest.
 async function checkout(siteKey, site, body, env) {
   // Items: combine repeats, check quantities
   if (
@@ -166,7 +176,7 @@ async function checkout(siteKey, site, body, env) {
   }
 
   // 1. Every item must be in the site's list, in the company's catalog, and in stock
-  const { products } = await getProducts(site, env);
+  const { products, currency } = await getProducts(site, env);
   const variants = products.flatMap((p) =>
     p.variants.map((v) => ({ ...v, product: p.title })),
   );
@@ -206,10 +216,15 @@ async function checkout(siteKey, site, body, env) {
   if (created.userErrors?.length)
     throw new Error(`draft order create: ${JSON.stringify(created.userErrors)}`);
 
-  // Left as a draft: Kick Culture completes it in Shopify Admin
-  const { name, totalPriceSet } = created.draftOrder;
-  const { amount, currencyCode } = totalPriceSet.shopMoney;
-  return { orderNumber: name, total: amount, currency: currencyCode }; // e.g. #D45
+  // Left as a draft: Kick Culture completes it in Shopify Admin.
+  // Total: retail prices × quantities (the draft order's own total is the catalog price).
+  let total = 0;
+  for (const [id, qty] of items) total += Number(variants.find((v) => v.id === id).price) * qty;
+  return {
+    orderNumber: created.draftOrder.name, // e.g. #D45
+    total: total.toFixed(2),
+    currency,
+  };
 }
 
 // ---- Shopify Admin API --------------------------------------------------------------
