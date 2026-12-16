@@ -4,7 +4,8 @@
  *   GET  /products?site=harbour-lights&page=…  →  the event's items at retail prices
  *        (the company's catalog decides which items show; its catalog prices stay here)
  *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company,
- *        at its catalog prices; replies with the retail total (what the guest pays)
+ *        at its catalog prices less the site's commission; replies with the retail total
+ *        (what the guest pays)
  *        page: the booking page's path, e.g. /experiences/skyline/sunset-dinner-48552.
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }] }
@@ -39,6 +40,7 @@ const SITE = `query ($handle: String!) {
     capabilities { publishable { status } }
     origins: field(key: "allowed_origins") { jsonValue }
     collection: field(key: "collection") { reference { ... on Collection { handle } } }
+    commission: field(key: "commission_percent") { value }
     events: field(key: "events") { references(first: 50) { nodes { ... on Metaobject {
       keyword: field(key: "keyword") { value }
       collection: field(key: "collection") { reference { ... on Collection { handle } } }
@@ -164,6 +166,8 @@ async function loadSite(key, env) {
   const location = locations.length === 1 ? locations[0] : locations.find((l) => l.externalId === key);
   if (!location) fail(`company "${c.name}" has ${locations.length} locations and none has External ID "${key}"`);
   if (!c.mainContact) fail(`company "${c.name}" has no main contact`);
+  const commission = Number(m.commission?.value || 0);
+  if (!(commission >= 0 && commission < 100)) fail(`commission ${m.commission.value}% is not 0–99`);
   const country = location.shippingAddress?.countryCode || location.billingAddress?.countryCode
     || fail(`company "${c.name}": its location has no address (its country decides the prices)`);
 
@@ -172,6 +176,7 @@ async function loadSite(key, env) {
     collection,
     events,
     company: { companyId: c.id, locationId: location.id, contactId: c.mainContact.id },
+    commission,
     paymentTerms: location.buyerExperienceConfiguration?.paymentTermsTemplate?.id || null,
     country,
   };
@@ -264,7 +269,8 @@ async function checkout(siteKey, site, body, env) {
       throw new VisitorError(`${v.product} (${v.title}) is sold out.`);
   }
 
-  // 2. Draft order for the company, on its payment terms (so it stays unpaid)
+  // 2. Draft order for the company, on its payment terms (so it stays unpaid), less its
+  //    commission as an order discount, so the invoice shows both the price and the commission
   const input = {
     lineItems: [...items].map(([variantId, quantity]) => ({
       variantId,
@@ -276,6 +282,12 @@ async function checkout(siteKey, site, body, env) {
     input.paymentTerms = {
       paymentTermsTemplateId: site.paymentTerms,
       paymentSchedules: [{ issuedAt: new Date().toISOString() }],
+    };
+  if (site.commission)
+    input.appliedDiscount = {
+      valueType: "PERCENTAGE",
+      value: site.commission,
+      title: `Partner commission (${site.commission}%)`,
     };
   const { companyId, locationId, contactId } = site.company;
   input.purchasingEntity = {

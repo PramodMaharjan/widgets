@@ -20,8 +20,9 @@ Current widgets:
 - `quick-order/`: shows a company's products at retail prices on any host page; the visitor
   picks sizes and quantities. When the host page is ready (after a booking, a form, a sign-up…),
   it calls `QuickOrder.placeOrder()`, which creates a Shopify draft order for the picks.
-  The order is for the company at its catalog prices (retail minus its commission); the
-  widget and `placeOrder()` only ever see retail prices and totals.
+  The order is for the company at its catalog prices (kept at retail) less its commission
+  (an order discount, from the Widget site entry); the widget and `placeOrder()` only ever
+  see retail prices and totals.
   Keep it use-case neutral: anything specific to one host (bookings, events) belongs in the
   host page or the site config, not in the widget. The demo shows it inside a booking pop-up.
   Moved from `kc-widgets` (`kc-company-list.js` became `quick-order.js`,
