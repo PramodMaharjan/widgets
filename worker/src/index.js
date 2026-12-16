@@ -9,12 +9,17 @@
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }] }
  *
+ * Sites: one "Widget site" metaobject entry per partner website in Shopify Admin
+ * (Content > Metaobjects), its handle being the site key. See loadSite() below.
+ *
  * Cloudflare settings: SHOP (wrangler.toml), SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET (secrets)
+ * Shopify app scopes: see worker/README.md
  */
-import { SITES } from "./sites.js";
 
 const SHOPIFY_API = "2026-10";
 const MAX_QTY = 99;
+const SITE_CACHE_MS = 5 * 60_000; // Admin changes to a site show within 5 minutes
+const DUE_ON_RECEIPT = "gid://shopify/PaymentTermsTemplate/1"; // payment terms of a site without a company
 
 // ---- Shopify queries ------------------------------------------------------------------
 const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, $price: ContextualPricingContext!, $country: CountryCode!) {
@@ -30,6 +35,26 @@ const PRODUCTS = `query ($handle: String!, $pub: ContextualPublicationContext!, 
     } }
   }
 }`;
+const SITE = `query ($handle: String!) {
+  metaobjectByHandle(handle: { type: "widget_site", handle: $handle }) {
+    capabilities { publishable { status } }
+    origins: field(key: "allowed_origins") { jsonValue }
+    collection: field(key: "collection") { reference { ... on Collection { handle } } }
+    country: field(key: "country") { value }
+    events: field(key: "events") { references(first: 50) { nodes { ... on Metaobject {
+      keyword: field(key: "keyword") { value }
+      collection: field(key: "collection") { reference { ... on Collection { handle } } }
+    } } } }
+    company: field(key: "company") { reference { ... on Company {
+      id name mainContact { id }
+      locations(first: 50) { nodes {
+        id externalId
+        shippingAddress { countryCode } billingAddress { countryCode }
+        buyerExperienceConfiguration { paymentTermsTemplate { id } }
+      } }
+    } } }
+  }
+}`;
 const CREATE = `mutation ($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { name } userErrors { message } } }`;
 
 // A problem the visitor can fix: its message is shown to them
@@ -41,7 +66,6 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     const siteKey = url.searchParams.get("site") || "";
-    let site = Object.hasOwn(SITES, siteKey) ? SITES[siteKey] : null;
     const page = (url.searchParams.get("page") || "").toLowerCase(); // the booking page's path
     const route = `${request.method} ${url.pathname}`;
 
@@ -49,6 +73,14 @@ export default {
       !["GET /products", "POST /checkout", "OPTIONS /checkout"].includes(route)
     )
       return reply({ error: "Not found." }, 404);
+
+    let site;
+    try {
+      site = await getSite(siteKey, env);
+    } catch (err) {
+      console.error(`site ${siteKey}: ${err.message}`);
+      return reply({ error: "Something went wrong. Please try again." }, 500);
+    }
     if (!site) return reply({ error: "Unknown site." }, 404);
     if (!site.origins.includes(origin))
       return reply(
@@ -59,9 +91,8 @@ export default {
 
     // The event's own collection, found in the page address
     // (…/sunset-dinner-at-skyline-48552 → sunset-dinner), else the site's default
-    const events = site.events || {};
-    const key = Object.keys(events).find((k) => page.includes(k));
-    if (key) site = { ...site, collection: events[key] };
+    const event = site.events.find((e) => page.includes(e.keyword)); // longest keyword first
+    if (event) site = { ...site, collection: event.collection };
 
     try {
       const result =
@@ -99,6 +130,52 @@ function reply(data, status, origin = "*") {
       Vary: "Origin",
     },
   });
+}
+
+// ---- Sites: "Widget site" metaobject entries in Shopify -------------------------------
+// Entry handle = site key. Fields: name, allowed_origins, collection, events (Widget event:
+// keyword + collection), company, commission_percent, country. Draft entries are switched off.
+// From the company: its location (the only one, or the one whose External ID is the site key),
+// its main contact (orders are placed under it) and the location's payment terms.
+const sites = new Map(); // site key → { site, expiresAt }; null site = unknown key
+
+async function getSite(key, env) {
+  if (!/^[a-z0-9-]{1,64}$/.test(key)) return null; // not a handle: no need to ask Shopify
+  const hit = sites.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.site;
+  const site = await loadSite(key, env);
+  if (sites.size > 500) sites.clear(); // made-up keys must not fill the memory
+  sites.set(key, { site, expiresAt: Date.now() + (site ? SITE_CACHE_MS : 60_000) });
+  return site;
+}
+
+async function loadSite(key, env) {
+  const m = (await shopify(env, SITE, { handle: key })).metaobjectByHandle;
+  if (!m || m.capabilities.publishable?.status !== "ACTIVE") return null;
+
+  const fail = (why) => { throw new Error(`Widget site "${key}": ${why}`); };
+  const collection = m.collection?.reference?.handle || fail("no collection");
+  const events = (m.events?.references?.nodes || [])
+    .filter((e) => e.keyword?.value && e.collection?.reference)
+    .map((e) => ({ keyword: e.keyword.value, collection: e.collection.reference.handle }))
+    .sort((a, b) => b.keyword.length - a.keyword.length); // sunset-dinner before dinner
+
+  let company = null;
+  let paymentTerms = DUE_ON_RECEIPT;
+  let country = m.country?.value;
+  const c = m.company?.reference;
+  if (c) {
+    const locations = c.locations.nodes;
+    const location = locations.length === 1 ? locations[0] : locations.find((l) => l.externalId === key);
+    if (!location) fail(`company "${c.name}" has ${locations.length} locations and none has External ID "${key}"`);
+    if (!c.mainContact) fail(`company "${c.name}" has no main contact`);
+    company = { companyId: c.id, locationId: location.id, contactId: c.mainContact.id };
+    paymentTerms = location.buyerExperienceConfiguration?.paymentTermsTemplate?.id || null;
+    country ||= location.shippingAddress?.countryCode || location.billingAddress?.countryCode;
+  }
+  if (!country) fail("no country (set one, or give the company location an address)");
+
+  return { origins: m.origins?.jsonValue || [], collection, events, company, paymentTerms, country };
 }
 
 // ---- GET /products ------------------------------------------------------------------
@@ -196,12 +273,13 @@ async function checkout(siteKey, site, body, env) {
       variantId,
       quantity,
     })),
-    paymentTerms: {
-      paymentTermsTemplateId: site.paymentTerms,
-      paymentSchedules: [{ issuedAt: new Date().toISOString() }],
-    },
     tags: ["kc-widget", `site-${siteKey}`],
   };
+  if (site.paymentTerms)
+    input.paymentTerms = {
+      paymentTermsTemplateId: site.paymentTerms,
+      paymentSchedules: [{ issuedAt: new Date().toISOString() }],
+    };
   if (site.company) {
     const { companyId, locationId, contactId } = site.company;
     input.purchasingEntity = {

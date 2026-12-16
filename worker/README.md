@@ -1,7 +1,7 @@
 # Worker: Cloudflare API for the quick-order widget (product list and checkout)
 
 Returns the Kick Culture items in each partner company's catalog at retail prices (in the site's
-`country`), so `quick-order/quick-order.js` can show them on the partner's website without a
+country), so `quick-order/quick-order.js` can show them on the partner's website without a
 login, and creates a draft order for the company at checkout, at its catalog prices (Kick
 Culture completes it in Shopify Admin). The catalog prices never leave the Worker: the checkout
 reply's total is the retail total.
@@ -20,6 +20,8 @@ reply's total is the retail total.
    - `read_publications`    which products are in each company's catalog
    - `write_draft_orders`   checkout: create the draft order
    - `write_payment_terms`  checkout: add the company's payment terms to the draft
+   - `read_metaobjects`     the Widget site entries (which websites, collections, companies)
+   - `read_customers`       the company, its locations and main contact
 4. Install the app on Kick Culture.
 5. **Settings → Credentials**: copy the **Client ID** and **Client secret**.
 
@@ -43,18 +45,28 @@ shows the Worker is running. The demo page `quick-order/quick-order-demo.html` s
 
 ## 3. Adding a partner site
 
-Edit `src/sites.js`:
+No code change or deploy: everything is set in Shopify Admin.
 
-```js
-'harbour-lights': {
-  name: 'Harbour Lights Rooftop',
-  origins: ['https://www.harbourlights.example'],   // exact website address(es)
-  collection: 'best-sellers',
-  events: { 'sunset-dinner': 'sunset-dinner' },     // optional: event in page address → collection
-  company: { locationId: '…', companyId: '…', contactId: '…' },
-  paymentTerms: 'gid://shopify/PaymentTermsTemplate/4'   // Net 30
-}
-```
+1. **Customers → Companies**: the partner's company, with a location, a **main contact** (orders
+   are placed under it), **payment terms** (e.g. Net 30) and a **catalog** (which items show, and
+   what the company pays for them).
+2. **Content → Metaobjects → Widget site → Add entry**. Its **handle** is the site key in the
+   snippet (e.g. `harbour-lights`). Fields:
+   - **Name**: the partner's name.
+   - **Allowed websites**: exact website addresses, scheme and domain only
+     (`https://www.harbourlights.example`). Add `http://localhost:8080` only while testing.
+   - **Collection**: the products shown by default.
+   - **Events** (optional): Widget event entries, each a page keyword and a collection. When the
+     booking page's address contains the keyword (`…/sunset-dinner-at-skyline-48552`), that
+     event's collection shows instead.
+   - **Company** (empty for a retail site, whose orders are due on receipt). If the company has
+     several locations, set the **External ID** of the one to use to the site key.
+   - **Commission %** (optional; not applied yet).
+   - **Country** (optional): whose retail prices guests see, e.g. `US`. Empty: the company
+     location's country.
+   - Status **Active**. Set it to **Draft** to switch the widget off on that site.
+
+Changes show within 5 minutes (the Worker keeps each site for 5 minutes).
 
 Then give the partner this snippet:
 
