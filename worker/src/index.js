@@ -280,6 +280,7 @@ async function checkout(siteKey, site, body, env) {
       valueType: "PERCENTAGE",
       value: site.commission,
       title: `Partner commission (${site.commission}%)`,
+      description: `Partner commission (${site.commission}%)`, // also as description, for Shopify Admin
     };
   const { companyId, locationId, contactId } = site.company;
   input.purchasingEntity = {
