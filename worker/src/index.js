@@ -309,10 +309,7 @@ async function checkout(siteKey, site, body, env) {
     details.push({ key: "Reference", value: reference });
     input.tags.push(`ref-${reference}`);
   }
-  if (details.length) {
-    input.customAttributes = details;
-    input.note = details.map((d) => `${d.key}: ${d.value}`).join("\n");
-  }
+  if (details.length) input.customAttributes = details; // "Additional details"; the note stays free for staff
   if (site.paymentTerms)
     input.paymentTerms = {
       paymentTermsTemplateId: site.paymentTerms,
