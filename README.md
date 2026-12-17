@@ -26,7 +26,7 @@ const result = await QuickOrder.placeOrder({
 ```
 
 `neededBy` (`YYYY-MM-DD`, optionally with `THH:MM`) is shown on the Shopify draft order as
-"Needed by", and the items' stock is held until then.
+"Needed by".
 
 Optional: when the page address names an event configured for the site
 (e.g. `…/sunset-dinner-at-skyline-48552`), that event's products show instead.

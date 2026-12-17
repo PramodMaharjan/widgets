@@ -15,7 +15,7 @@
  *   // → { orderNumber, total, currency }  or  { skipped: true }  or  { error }
  *   //   total: what the visitor pays (catalog prices)
  *   //   neededBy (optional): when the items are needed, local time, "YYYY-MM-DD" or with "THH:MM";
- *   //     the stock is held until then
+ *   //     shown on the draft order as "Needed by"
  */
 (() => {
   'use strict';

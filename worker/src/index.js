@@ -10,7 +10,7 @@
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }], neededBy? }
  *          neededBy: when the items are needed, local time at the partner, e.g. "2026-12-24T19:30"
- *            or "2026-12-24". Shown on the draft; its stock is held until then.
+ *            or "2026-12-24". Shown on the draft as "Needed by".
  *
  * Sites: one "Widget site" metaobject entry per partner website in Shopify Admin
  * (Content > Metaobjects), its handle being the site key. See loadSite() below.
@@ -249,7 +249,7 @@ async function checkout(siteKey, site, body, env) {
     );
   }
 
-  const { neededBy, reserveUntil } = orderDetails(body);
+  const neededBy = checkNeededBy(body.neededBy);
 
   // 1. Every item must be in the site's list, in the company's catalog, and in stock
   const { products, currency } = await getProducts(site, env);
@@ -278,7 +278,6 @@ async function checkout(siteKey, site, body, env) {
   if (neededBy) {
     // "Additional details" on the draft, as written (partner's local time); the note stays free for staff
     input.customAttributes = [{ key: "Needed by", value: neededBy.replace("T", " ") }];
-    input.reserveInventoryUntil = reserveUntil;
   }
   if (site.paymentTerms)
     input.paymentTerms = {
@@ -312,9 +311,8 @@ async function checkout(siteKey, site, body, env) {
   };
 }
 
-// The host page's optional neededBy (see the top of this file)
-function orderDetails({ neededBy }) {
-  let reserveUntil;
+// The host page's optional neededBy (see the top of this file): a real date, today to a year ahead
+function checkNeededBy(neededBy) {
   if (neededBy !== undefined) {
     const m = typeof neededBy === "string" && /^(\d{4}-\d{2}-\d{2})(T([01]\d|2[0-3]):[0-5]\d)?$/.exec(neededBy);
     const day = m ? new Date(`${m[1]}T00:00:00Z`) : null;
@@ -322,11 +320,8 @@ function orderDetails({ neededBy }) {
       throw new VisitorError("The order's date is not valid.");
     if (day < Date.now() - 2 * DAY_MS || day > Date.now() + 366 * DAY_MS)
       throw new VisitorError("The order's date must be from today to a year ahead.");
-    // The time zone isn't known: hold the stock until the end of the day after, which covers
-    // that date in every time zone
-    reserveUntil = new Date(day.getTime() + 2 * DAY_MS).toISOString();
   }
-  return { neededBy, reserveUntil };
+  return neededBy;
 }
 
 // ---- Shopify Admin API --------------------------------------------------------------
