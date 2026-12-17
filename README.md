@@ -7,7 +7,7 @@ Embeddable widgets for partner websites. One folder per widget, each with the sc
 Shows a company's products on any page at its catalog prices (what the visitor pays). The visitor
 picks sizes and quantities, and the host page places a Shopify draft order for the picks when
 it is ready (for example after a booking or form is saved). The draft order is for the company,
-at its catalog prices less its commission (an order discount). The commission never reaches
+at its catalog prices less its commission (each line at the company's net price, no discount). The commission never reaches
 the browser.
 
 ```html

@@ -21,7 +21,8 @@ Current widgets:
   picks sizes and quantities. When the host page is ready (after a booking, a form, a sign-up…),
   it calls `QuickOrder.placeOrder()`, which creates a Shopify draft order for the picks.
   The catalog price is what the visitor pays; the order is for the company at those prices less
-  its commission (an order discount, from the Widget site entry). The widget and
+  its commission (each line at the net price via priceOverride, not a discount; the rate comes
+  from the Widget site entry). The widget and
   `placeOrder()` never see the commission.
   Keep it use-case neutral: anything specific to one host (bookings, events) belongs in the
   host page or the site config, not in the widget. The demo shows it inside a booking pop-up.

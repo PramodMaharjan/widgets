@@ -3,9 +3,9 @@
  *
  *   GET  /products?site=harbour-lights&page=…  →  the event's items at the company's catalog
  *        prices (what the guest pays; the catalog decides which items show and their price)
- *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company, at its
- *        catalog prices less the site's commission; replies with the catalog total (what the
- *        guest pays)
+ *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company: each line
+ *        at its catalog price less the site's commission (no discount; the guest price and the
+ *        commission are shown as details); replies with the catalog total (what the guest pays)
  *        page: the booking page's path, e.g. /experiences/skyline/sunset-dinner-48552.
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }], neededBy? }
@@ -266,30 +266,33 @@ async function checkout(siteKey, site, body, env) {
       throw new VisitorError(`${v.product} (${v.title}) is sold out.`);
   }
 
-  // 2. Draft order for the company, on its payment terms (so it stays unpaid), less its
-  //    commission as an order discount, so the invoice shows both the price and the commission
+  // 2. Draft order for the company, on its payment terms (so it stays unpaid). With a commission,
+  //    each line is priced at what the company pays (catalog price less the commission) and shows
+  //    the guest price; the order shows the rate. No discount, so the draft's discount stays free
+  //    for real discounts and Shopify's discount reports don't include commission.
+  const amount = (n) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const input = {
-    lineItems: [...items].map(([variantId, quantity]) => ({
-      variantId,
-      quantity,
-    })),
+    lineItems: [...items].map(([variantId, quantity]) => {
+      const line = { variantId, quantity };
+      if (site.commission) {
+        const price = Number(variants.find((v) => v.id === variantId).price);
+        const net = Math.round(price * (100 - site.commission)) / 100; // to the cent
+        line.priceOverride = { amount: net.toFixed(2), currencyCode: currency };
+        line.customAttributes = [{ key: "Guest price", value: amount(price) }];
+      }
+      return line;
+    }),
     tags: ["quick-order", `site-${siteKey}`],
   };
-  if (neededBy) {
-    // "Additional details" on the draft, as written (partner's local time); the note stays free for staff
-    input.customAttributes = [{ key: "Needed by", value: neededBy.replace("T", " ") }];
-  }
+  // "Additional details" on the draft; the note stays free for staff
+  const details = [];
+  if (neededBy) details.push({ key: "Needed by", value: neededBy.replace("T", " ") }); // as written: partner's local time
+  if (site.commission) details.push({ key: "Partner commission", value: `${site.commission}%` });
+  if (details.length) input.customAttributes = details;
   if (site.paymentTerms)
     input.paymentTerms = {
       paymentTermsTemplateId: site.paymentTerms,
       paymentSchedules: [{ issuedAt: new Date().toISOString() }],
-    };
-  if (site.commission)
-    input.appliedDiscount = {
-      valueType: "PERCENTAGE",
-      value: site.commission,
-      title: `Partner commission (${site.commission}%)`,
-      description: `Partner commission (${site.commission}%)`, // also as description, for Shopify Admin
     };
   const { companyId, locationId, contactId } = site.company;
   input.purchasingEntity = {
