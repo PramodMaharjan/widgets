@@ -21,7 +21,6 @@
 
 const SHOPIFY_API = "2026-10";
 const MAX_QTY = 99;
-const SITE_CACHE_MS = 5 * 60_000; // Admin changes to a site show within 5 minutes
 const DAY_MS = 24 * 60 * 60_000;
 
 // ---- Shopify queries ------------------------------------------------------------------
@@ -138,16 +137,10 @@ function reply(data, status, origin = "*") {
 // keyword + collection), company, commission_percent. Draft entries are switched off.
 // From the company: its location (the only one, or the one whose External ID is the site key),
 // its main contact (orders are placed under it) and the location's payment terms.
-const sites = new Map(); // site key → { site, expiresAt }; null site = unknown key
-
+// Read from Shopify on every request (no cache), so a change in Admin applies to the next request.
 async function getSite(key, env) {
   if (!/^[a-z0-9-]{1,64}$/.test(key)) return null; // not a handle: no need to ask Shopify
-  const hit = sites.get(key);
-  if (hit && hit.expiresAt > Date.now()) return hit.site;
-  const site = await loadSite(key, env);
-  if (sites.size > 500) sites.clear(); // made-up keys must not fill the memory
-  sites.set(key, { site, expiresAt: Date.now() + (site ? SITE_CACHE_MS : 60_000) });
-  return site;
+  return loadSite(key, env);
 }
 
 async function loadSite(key, env) {

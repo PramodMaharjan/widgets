@@ -45,7 +45,7 @@ Current widgets:
   (handle = site key: allowed origins, collection, events, company). The company gives the
   location, main contact and payment terms. Adding a site needs no code change or deploy.
   Keep business data in Shopify so the backend can move off Cloudflare.
-- `worker/src/index.js`: Shopify token, site lookup (cached 5 min), product query, draft-order checkout.
+- `worker/src/index.js`: Shopify token, site lookup (from Shopify on every request, no cache), product query, draft-order checkout.
 - Secrets `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` live in Cloudflare only; never
   put them in the repo.
 - The old `kc-widgets` repo still has its own copy; do not change that repo from here.

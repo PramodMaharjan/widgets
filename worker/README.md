@@ -67,7 +67,7 @@ No code change or deploy: everything is set in Shopify Admin.
      add a real discount. Empty or 0: lines at the catalog price.
    - Status **Active**. Set it to **Draft** to switch the widget off on that site.
 
-Changes show within 5 minutes (the Worker keeps each site for 5 minutes).
+Changes apply to the next request (the Worker reads the entry from Shopify every time).
 
 Then give the partner this snippet:
 
@@ -80,4 +80,4 @@ Which items each company's guests see, and at what price, is set in Shopify admi
 assigned to its company location (or the B2B market it belongs to). The catalog price is what
 the guest pays: 0% adjustment for your normal prices, or e.g. +10% or fixed prices. The commission
 is set on the Widget site entry and comes off the company's order; don't also lower the catalog
-for it, or guests see the reduced price. Changes show within 5 minutes.
+for it, or guests see the reduced price. Changes apply to the next request.
