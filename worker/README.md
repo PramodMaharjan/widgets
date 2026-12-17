@@ -62,8 +62,8 @@ No code change or deploy: everything is set in Shopify Admin.
    - **Company**: the partner's company. If it has several locations, set the **External ID**
      of the one to use to the site key.
    - **Commission %** (optional): the partner's share of the catalog price. Its orders are priced
-     at the catalog price less the commission on each line, with the guest price shown on the
-     line and "Partner commission: 20%" on the order. No discount is used, so staff can still
+     at the catalog price less the commission on each line, with "Partner commission: 20%" on
+     the order. No discount is used, so staff can still
      add a real discount. Empty or 0: lines at the catalog price.
    - Status **Active**. Set it to **Draft** to switch the widget off on that site.
 

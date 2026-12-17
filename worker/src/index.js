@@ -4,8 +4,8 @@
  *   GET  /products?site=harbour-lights&page=…  →  the event's items at the company's catalog
  *        prices (what the guest pays; the catalog decides which items show and their price)
  *   POST /checkout?site=harbour-lights&page=…  →  Shopify draft order for the company: each line
- *        at its catalog price less the site's commission (no discount; the guest price and the
- *        commission are shown as details); replies with the catalog total (what the guest pays)
+ *        at its catalog price less the site's commission (no discount; the rate is shown as a
+ *        detail); replies with the catalog total (what the guest pays)
  *        page: the booking page's path, e.g. /experiences/skyline/sunset-dinner-48552.
  *        Collection: the event found in it (sunset-dinner), else the site's default.
  *        body: { items: [{ variantId, quantity }], neededBy? }
@@ -267,10 +267,9 @@ async function checkout(siteKey, site, body, env) {
   }
 
   // 2. Draft order for the company, on its payment terms (so it stays unpaid). With a commission,
-  //    each line is priced at what the company pays (catalog price less the commission) and shows
-  //    the guest price; the order shows the rate. No discount, so the draft's discount stays free
+  //    each line is priced at what the company pays (catalog price less the commission); the
+  //    order shows the rate. No discount, so the draft's discount stays free
   //    for real discounts and Shopify's discount reports don't include commission.
-  const amount = (n) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const input = {
     lineItems: [...items].map(([variantId, quantity]) => {
       const line = { variantId, quantity };
@@ -278,7 +277,6 @@ async function checkout(siteKey, site, body, env) {
         const price = Number(variants.find((v) => v.id === variantId).price);
         const net = Math.round(price * (100 - site.commission)) / 100; // to the cent
         line.priceOverride = { amount: net.toFixed(2), currencyCode: currency };
-        line.customAttributes = [{ key: "Guest price", value: amount(price) }];
       }
       return line;
     }),
