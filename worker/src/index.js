@@ -97,7 +97,7 @@ export default {
     try {
       const result =
         route === "GET /products"
-          ? await getProducts(site, env)
+          ? await getProducts(site, env, { inStockOnly: true })
           : await checkout(
               siteKey,
               site,
@@ -175,7 +175,9 @@ async function loadSite(key, env) {
 // ---- GET /products ------------------------------------------------------------------
 // The company's catalog decides which items show and at what price: the price the guest pays.
 // The company's commission comes off its order at checkout, never off these prices.
-async function getProducts(site, env) {
+// inStockOnly (the widget's list): leave out sold-out sizes, and products with none left.
+// Checkout reads them all, to tell the visitor which picked item has sold out.
+async function getProducts(site, env, { inStockOnly = false } = {}) {
   const { collection } = site;
   const context = { companyLocationId: site.company.locationId };
   const nodes = (
@@ -197,6 +199,7 @@ async function getProducts(site, env) {
         image: img ? { url: img.url, alt: img.altText || p.title } : null,
         variants: p.variants.nodes
           .filter((v) => v.contextualPricing) // in the company's catalog
+          .filter((v) => !inStockOnly || v.availableForSale) // the widget never sees sold-out sizes
           .map((v) => ({
             id: v.id,
             title: v.title,
